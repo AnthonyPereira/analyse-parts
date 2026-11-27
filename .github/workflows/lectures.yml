@@ -1,5 +1,5 @@
 # Copie des lectures du modèle de langage vers la base du serveur maison (ADR 0023).
-# Les lectures sont faites sur le PC (Ollama, base locale) ; scripts/publier-lectures.ps1 les
+# Les lectures sont faites sur le PC (Neogen et Ollama, base locale) ; scripts/publier-lectures.ps1 les
 # exporte (ISIN à la place de l'identifiant interne, qui peut différer d'une base à l'autre), les
 # dépose dans une release temporaire du dépôt, lance ce workflow, puis supprime la release.
 # Le job tourne sur le portable : il parle à la base par docker exec, sans mot de passe ni port ouvert.

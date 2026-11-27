@@ -22,7 +22,7 @@ import java.util.Map;
  * Le rapport entier ne tient pas dans la mémoire du modèle. Pour chaque thème, en trois temps :
  * <ol>
  *   <li><b>lecture</b> : de nombreuses recherches (une par sous-sujet : chaque catégorie de risque,
- *       chaque façon de gagner de l'argent…) choisissent jusqu'à 42 passages, lus par lots de 14 ;
+ *       chaque façon de gagner de l'argent…) choisissent jusqu'à 56 passages (84 pour les risques), lus par lots de 14 ;
  *       pour l'activité, le premier lot est le chapitre de présentation du groupe, lu d'un seul
  *       tenant. Chaque lot donne des points, dont la citation est vérifiée ({@link Quotes}) ; une
  *       citation introuvable ou réduite à un titre est redemandée une fois. Une phrase ne justifie
@@ -55,7 +55,7 @@ public class ReportAnalyst {
     enum Topic {
         BUSINESS("Ce que fait la société",
                 "Que fait le groupe et comment gagne-t-il de l'argent ? (métiers, produits, clients, marchés, sources de revenus, poids de chaque activité ou zone). Décris l'activité du groupe tout entier, pas les comptes de la seule société mère.",
-                8, 2,
+                8, 4,
                 List.of("Présentation du groupe, de ses activités, de ses métiers et de ses principaux marchés",
                         "Modèle d'affaires : comment la société crée de la valeur et génère son chiffre d'affaires",
                         "Répartition du chiffre d'affaires par activité ou par division, avec leur poids et leur croissance",
@@ -72,7 +72,7 @@ public class ReportAnalyst {
                         "Le modèle d'affaires et la chaîne de valeur : recherche, production, distribution, clients")),
         ADVANTAGES("Ses avantages face aux concurrents",
                 "Quels avantages concurrentiels la société met-elle en avant ? Préfère les faits vérifiables (parts de marché, position de numéro un, brevets, taille, réseau, coûts) aux simples affirmations.",
-                8, 2,
+                8, 4,
                 List.of("Atouts et avantages concurrentiels du groupe face à ses concurrents",
                         "Position de leader, numéro un mondial, parts de marché et taille face aux concurrents",
                         "Marques reconnues, portefeuille de marques et fidélité des clients",
@@ -81,7 +81,7 @@ public class ReportAnalyst {
                         "Stratégie du groupe et priorités stratégiques pour les prochaines années")),
         RISKS("Ses principaux risques",
                 "Quels sont les risques pour la société, tels qu'elle les présente elle-même ? Préfère les risques propres à son activité aux risques génériques. Pour chaque risque, explique ce qui pourrait arriver et ce que cela changerait pour la société (ventes, marges, image, dette). Ne cite pas un simple titre de risque : choisis une phrase qui le décrit.",
-                16, 3,
+                16, 6,
                 List.of("Description d'un facteur de risque : ce qui peut arriver, son impact possible sur l'activité, les résultats ou la situation financière du Groupe, et les mesures pour le maîtriser",
                         "Risques géopolitiques, économiques et politiques des pays où le groupe est implanté, droits de douane, tensions commerciales",
                         "Risque lié à la concurrence, à l'évolution de la demande et des habitudes des consommateurs",
@@ -195,7 +195,7 @@ public class ReportAnalyst {
             - Tu ne donnes aucun conseil d'achat ou de vente.""";
 
     /**
-     * Le format de réponse imposé au modèle (JSON Schema) : Ollama refuse toute autre forme.
+     * Le format de réponse imposé au modèle (JSON Schema) : le serveur impose cette forme.
      * <p>
      * Le modèle écrit les champs <b>dans l'ordre du schéma</b>. Cet ordre doit donc être fixe :
      * {@code Map.of} change d'ordre à chaque démarrage de Java, et un démarrage sur deux le modèle
@@ -239,7 +239,6 @@ public class ReportAnalyst {
 
     private final ChatModel chat;
     private final JsonMapper json;
-    private final int contextTokens;
     private final String model;
 
     /** Les thèmes relus ({@link #review}) : pas les risques, où la relecture retirait des risques réels. */
@@ -247,18 +246,16 @@ public class ReportAnalyst {
 
     @org.springframework.beans.factory.annotation.Autowired
     public ReportAnalyst(ChatModel chat, JsonMapper json,
-                         @Value("${analyse-parts.analysis.context-tokens:10240}") int contextTokens,
-                         @Value("${spring.ai.ollama.chat.options.model}") String model,
+                         @Value("${spring.ai.openai.chat.options.model}") String model,
                          @Value("${analyse-parts.analysis.review:BUSINESS,ADVANTAGES}") String review) {
         this.chat = chat;
         this.json = json;
-        this.contextTokens = contextTokens;
         this.model = model;
         this.reviewed = parseReviewedTopics(review);
     }
 
-    ReportAnalyst(ChatModel chat, JsonMapper json, int contextTokens, String model) {
-        this(chat, json, contextTokens, model, "true");
+    ReportAnalyst(ChatModel chat, JsonMapper json, String model) {
+        this(chat, json, model, "true");
     }
 
     /** « true » : tous les thèmes ; « false » ou vide : aucun ; sinon la liste des thèmes (BUSINESS,ADVANTAGES). */
@@ -764,7 +761,7 @@ public class ReportAnalyst {
     static final int MAX_ANSWER_TOKENS = 2500;
 
     private <T> T ask(String system, String userPrompt, Map<String, Object> schema, Class<T> type) {
-        return LocalModel.ask(chat, json, model, contextTokens, MAX_ANSWER_TOKENS, system, userPrompt, schema, type);
+        return LocalModel.ask(chat, json, model, MAX_ANSWER_TOKENS, system, userPrompt, schema, type);
     }
 
     /** Une citation de moins de 8 mots est un titre ou un nom (« Risques en matière d'Environnement »). */

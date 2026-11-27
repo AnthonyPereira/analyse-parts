@@ -36,7 +36,7 @@ public class ReportAnalysisRunner {
     private final Clock clock;
 
     public ReportAnalysisRunner(ReportDocuments documents, PassageSearch search, ReportAnalyst analyst,
-                                @Value("${spring.ai.ollama.chat.options.model}") String model) {
+                                @Value("${spring.ai.openai.chat.options.model}") String model) {
         this.documents = documents;
         this.search = search;
         this.analyst = analyst;
@@ -60,7 +60,7 @@ public class ReportAnalysisRunner {
             embedded = clock.millis();
             result = analyst.analyse(company, filing.periodEnd(), index);
         } catch (RuntimeException e) {
-            // Ollama échoue parfois de façon passagère après des heures de lecture (sockets épuisés
+            // Le modèle ou Ollama (embeddings) échoue parfois de façon passagère après des heures de lecture (sockets épuisés
             // sous Windows : « insufficient buffer space ») : un seul nouvel essai, un peu plus tard
             log.warn("Lecture du rapport de {} interrompue ({}), nouvel essai dans {} s",
                     company, e.getMessage(), RETRY_DELAY.toSeconds());

@@ -48,7 +48,7 @@ class ReportAnalystTest {
         });
 
         var index = new PassageSearch(embeddings).buildIndex(PASSAGES);
-        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), 16384, "test-model")
+        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), "test-model")
                 .analyse("L'ORÉAL", LocalDate.of(2025, 12, 31), index);
 
         assertThat(result.themes()).hasSize(3);
@@ -82,7 +82,7 @@ class ReportAnalystTest {
         when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(TWO_POINTS)))));
 
         var index = new PassageSearch(embeddings).buildIndex(PASSAGES);
-        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), 16384, "test-model")
+        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), "test-model")
                 .analyse("L'ORÉAL", LocalDate.of(2025, 12, 31), index);
 
         assertThat(result.themes().get(0).points())
@@ -109,7 +109,7 @@ class ReportAnalystTest {
         });
 
         var index = new PassageSearch(embeddings).buildIndex(PASSAGES);
-        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), 16384, "test-model")
+        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), "test-model")
                 .analyse("L'ORÉAL", LocalDate.of(2025, 12, 31), index);
 
         assertThat(result.themes().get(0).points())
@@ -142,7 +142,7 @@ class ReportAnalystTest {
         });
 
         var index = new PassageSearch(embeddings).buildIndex(PASSAGES);
-        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), 16384, "test-model", "false")
+        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), "test-model", "false")
                 .analyse("L'ORÉAL", LocalDate.of(2025, 12, 31), index);
 
         assertThat(result.themes().get(0).points()).extracting(p -> p.quote())
@@ -265,7 +265,7 @@ class ReportAnalystTest {
             String answer = prompts.size() == 1 ? "{\"ordre\":[2,1]}" : "pas du JSON";
             return new ChatResponse(List.of(new Generation(new AssistantMessage(answer))));
         });
-        var analyst = new ReportAnalyst(chat, JsonMapper.builder().build(), 16384, "test-model");
+        var analyst = new ReportAnalyst(chat, JsonMapper.builder().build(), "test-model");
 
         assertThat(analyst.rankByImportance("L'ORÉAL", ReportAnalyst.Topic.RISKS, List.of(a, b))).containsExactly(b, a);
         assertThat(prompts.get(0).getUserMessage().getText())

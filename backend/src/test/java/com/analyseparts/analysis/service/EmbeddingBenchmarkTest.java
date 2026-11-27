@@ -233,7 +233,7 @@ class EmbeddingBenchmarkTest {
         Map<Integer, Boolean> answers = new HashMap<>();
         for (int attempt = 0; attempt < 2 && answers.size() < batch.size(); attempt++) {
             try {
-                Verdicts v = LocalModel.ask(judge, json, JUDGE, 10240, 1000, JUDGE_SYSTEM, prompt.toString(), schema, Verdicts.class);
+                Verdicts v = LocalModel.ask(judge, json, JUDGE, 1000, JUDGE_SYSTEM, prompt.toString(), schema, Verdicts.class);
                 for (Verdict verdict : v.avis()) {
                     if (verdict.extrait() != null && verdict.extrait() >= 1 && verdict.extrait() <= batch.size()) {
                         answers.put(batch.get(verdict.extrait() - 1), Boolean.TRUE.equals(verdict.utile()));

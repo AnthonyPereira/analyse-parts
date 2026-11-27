@@ -4,15 +4,15 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * Une question au modèle local, avec une réponse au format JSON imposé (JSON Schema) : Ollama
- * refuse toute autre forme. Partagé par la lecture des rapports annuels et des rapports semestriels.
+ * Une question au modèle distant Neogen, réponse au format JSON imposé (JSON Schema). Partagé par la lecture des rapports annuels et des rapports semestriels.
  */
 public final class LocalModel {
 
@@ -24,15 +24,17 @@ public final class LocalModel {
      *                  boucle (des espaces sans fin) ; une réponse coupée n'est plus du JSON valide
      * @throws tools.jackson.core.JacksonException si la réponse n'est pas lisible
      */
-    public static <T> T ask(ChatModel chat, JsonMapper json, String model, int contextTokens, int maxTokens,
+    public static <T> T ask(ChatModel chat, JsonMapper json, String model, int maxTokens,
                      String system, String userPrompt, Map<String, Object> schema, Class<T> type) {
         // Spring AI 2.0 : les options passées à l'appel remplacent celles de la configuration, modèle compris
-        OllamaChatOptions options = OllamaChatOptions.builder()
+        OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(model)
-                .format(schema)
-                .numPredict(maxTokens)
-                .disableThinking() // qwen3 « réfléchit » par défaut : plus long, pas plus fidèle aux extraits
-                .numCtx(contextTokens)
+                .responseFormat(OpenAiChatModel.ResponseFormat.builder()
+                        .type(OpenAiChatModel.ResponseFormat.Type.JSON_SCHEMA)
+                        .jsonSchema(json.writeValueAsString(schema))
+                        .strict(true)
+                        .build())
+                .maxTokens(maxTokens)
                 .temperature(0.1) // peu de hasard : on veut recopier, pas créer
                 .build();
         String content = chat.call(new Prompt(List.of(new SystemMessage(system), new UserMessage(userPrompt)), options))

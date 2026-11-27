@@ -5,7 +5,7 @@ Analyse Parts note de 0 à 100 les sociétés cotées en Europe selon quatre pro
 d'Euronext, et les autres places dont les rapports ESEF sont publiés (pays nordiques, Espagne,
 Royaume-Uni, Grèce, Autriche… pas l'Allemagne ; ADR 0020). Les chiffres viennent des rapports
 annuels officiels (format ESEF, déposés à l'AMF ou publiés sur filings.xbrl.org). Un modèle
-de langage local lit aussi les rapports pour résumer l'activité, les avantages et les risques ;
+de langage (API Neogen) lit aussi les rapports pour résumer l'activité, les avantages et les risques ;
 cette lecture est affichée à côté de la note et n'entre jamais dans son calcul.
 
 En ligne : <https://analyse-parts.anthonypereira.dpdns.org/>, sur un serveur maison. Chaque push sur
@@ -29,7 +29,8 @@ En ligne : <https://analyse-parts.anthonypereira.dpdns.org/>, sur un serveur mai
 | Node.js | 24 | le front React |
 | PostgreSQL | 17 ou plus | la base ; fourni par Docker, ou installé à la main |
 | Docker Desktop | récent | facultatif : la base en conteneur, l'image de production, les tests d'intégration |
-| Ollama | récent | facultatif : la lecture des rapports par le modèle local (voir [plus bas](#lecture-des-rapports-par-le-llm-facultatif)) |
+| Ollama | récent | facultatif : les embeddings qui choisissent les passages à lire (voir [plus bas](#lecture-des-rapports-par-le-llm-facultatif)) |
+| Clé API Neogen | aucune version | facultatif : le modèle qui lit les rapports (voir [plus bas](#lecture-des-rapports-par-le-llm-facultatif)) |
 
 L'application tourne sur deux ports en développement : le backend Spring Boot sur
 `http://localhost:8080` (API sous `/api`) et le front Vite sur `http://localhost:5173`, qui relaie
@@ -135,12 +136,24 @@ la démo en ligne.
 
 ### Lecture des rapports par le LLM (facultatif)
 
-La lecture des rapports annuels et semestriels utilise [Ollama](https://ollama.com) sur
-`http://localhost:11434`. Sans Ollama, le reste de l'application fonctionne ; les lectures échouent
+La lecture des rapports annuels et semestriels utilise deux services :
+
+- le modèle qui lit est sur l'API [Neogen](https://neogen.neosoft.fr) (Open WebUI, ADR 0024) : il
+  faut une clé API et le réseau ;
+- le modèle d'embeddings, qui choisit les passages à lire, tourne en local avec
+  [Ollama](https://ollama.com), sur `http://localhost:11434` (ADR 0017).
+
+Sans clé Neogen ou sans Ollama, le reste de l'application fonctionne ; les lectures échouent
 simplement. Pour l'activer :
 
+Créez la clé dans Open WebUI (Paramètres → Compte → Clés API). Puis, dans PowerShell, avant de
+lancer le lecteur ou l'application :
+
+```powershell
+$env:NEOGEN_API_KEY = 'votre-clé'     # ne la mettez jamais dans le dépôt ni dans un fichier suivi par Git
+```
+
 ```bash
-ollama pull qwen3:14b                 # le modèle qui lit (12 Go de mémoire graphique conseillés)
 ollama pull snowflake-arctic-embed2   # le modèle d'embeddings qui choisit les passages à lire (ADR 0017)
 curl -X POST http://localhost:8080/api/admin/analysis/FR0000120321   # lire un rapport (ici L'Oréal)
 curl -X POST http://localhost:8080/api/admin/analysis/missing        # lire tous ceux qui manquent
@@ -153,7 +166,7 @@ Pour qu'un nouveau rapport ne déclenche pas de lecture automatique, mettez
 #### Lire les rapports et les publier sur le serveur (ADR 0019, 0023)
 
 Le serveur maison collecte les rapports mais n'a pas de modèle de langage. Le lecteur local, lancé
-sur le PC qui a Ollama, lit les rapports pas encore lus et enregistre les lectures dans la base
+sur le PC (Ollama pour les embeddings, clé `NEOGEN_API_KEY` pour la lecture), lit les rapports pas encore lus et enregistre les lectures dans la base
 locale ; un second script les copie ensuite dans la base du serveur :
 
 ```powershell
@@ -163,7 +176,7 @@ locale ; un second script les copie ensuite dans la base du serveur :
 
 La copie passe par une release temporaire du dépôt et le workflow « Lectures vers le serveur »,
 qui tourne sur le portable : la base du serveur n'a ni port ouvert ni mot de passe à connaître.
-Lancez le lecteur quand la carte graphique est libre (un jeu en cours double la durée d'une lecture).
+Lancez le lecteur quand la carte graphique est libre (les embeddings tournent dessus ; un jeu en cours ralentit leur calcul).
 
 ## Architecture
 
@@ -178,7 +191,8 @@ flowchart LR
         GLEIF[GLEIF]
         AMF[AMF / filings.xbrl.org]
         YAHOO[Yahoo / BCE]
-        OLL[Ollama local]
+        OLL[Ollama local : embeddings]
+        NEO[API Neogen : lecture des rapports]
     end
     subgraph Backend Spring Boot
         ING[ingestion]
@@ -206,6 +220,7 @@ flowchart LR
     ANA --> FIN
     ANA --> ING
     OLL --> ANA
+    NEO --> ANA
     COMP & FIN & MKT & SCO & ANA --> DB
     FRONT -- "REST /api + SSE" --> SCO
     FRONT --> COMP
@@ -311,11 +326,12 @@ Les tests d'intégration démarrent un PostgreSQL jetable avec Testcontainers : 
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | aucun | adresse de la base avec le profil `prod` |
 | `ADMIN_TOKEN` | vide (routes admin ouvertes) | jeton demandé par `/api/admin/**` |
 | `SPRING_PROFILES_ACTIVE` | aucun (`prod` dans l'image Docker) | profil de configuration |
-| `OLLAMA_URL` | `http://localhost:11434` | adresse d'Ollama |
-| `ANALYSIS_MODEL` | `qwen3:14b` | modèle qui lit les rapports |
+| `OLLAMA_URL` | `http://localhost:11434` | adresse d'Ollama, pour les embeddings |
+| `NEOGEN_URL` | `https://neogen.neosoft.fr/api` | adresse de l'API Neogen |
+| `NEOGEN_API_KEY` | aucun (obligatoire pour lire) | clé API Neogen ; à définir dans l'environnement, jamais dans le dépôt |
+| `ANALYSIS_MODEL` | `standard` | modèle Neogen qui lit les rapports |
 | `EMBEDDING_MODEL` | `snowflake-arctic-embed2` | modèle d'embeddings qui choisit les passages |
 | `ANALYSEPARTS_ANALYSIS_QUERYPREFIX` | `query: ` | texte ajouté devant chaque recherche (vide pour bge-m3) |
-| `ANALYSIS_CONTEXT_TOKENS` | `10240` | mémoire du modèle ; au-delà, il déborde de 12 Go de mémoire graphique |
 | `ANALYSIS_REVIEW` | `BUSINESS,ADVANTAGES` | thèmes relus par le modèle |
 | `ANALYSEPARTS_ANALYSIS_AUTO` | `true` (`false` en `prod`) | lire chaque nouveau rapport automatiquement |
 

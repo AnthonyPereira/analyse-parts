@@ -58,7 +58,7 @@ public class HalfYearService {
 
     public HalfYearService(CompanyRepository companies, FinancialsService financials, HalfYearDocuments documents,
                            HalfYearReader reader, HalfYearRepository repository,
-                           @Value("${spring.ai.ollama.chat.options.model}") String model) {
+                           @Value("${spring.ai.openai.chat.options.model}") String model) {
         this.companies = companies;
         this.financials = financials;
         this.documents = documents;

@@ -51,15 +51,12 @@ public class HalfYearReader {
     private final ChatModel chat;
     private final JsonMapper json;
     private final String model;
-    private final int contextTokens;
 
     public HalfYearReader(ChatModel chat, JsonMapper json,
-                          @Value("${spring.ai.ollama.chat.options.model}") String model,
-                          @Value("${analyse-parts.analysis.context-tokens:10240}") int contextTokens) {
+                          @Value("${spring.ai.openai.chat.options.model}") String model) {
         this.chat = chat;
         this.json = json;
         this.model = model;
-        this.contextTokens = contextTokens;
     }
 
     /** Une ligne lue et retrouvée sur la page, unité appliquée ({@code fullYear} peut manquer). */
@@ -83,7 +80,7 @@ public class HalfYearReader {
             return Optional.empty();
         }
         String text = String.join("\n\n", chosen.stream().map(pages::get).toList());
-        Answer answer = LocalModel.ask(chat, json, model, contextTokens, 2500, SYSTEM,
+        Answer answer = LocalModel.ask(chat, json, model, 2500, SYSTEM,
                 buildPrompt(company, chosen, pages), SCHEMA, Answer.class);
         log.info("Semestriel {} : pages {} lues, colonnes {}", company, chosen.stream().map(i -> i + 1).toList(),
                 answer.colonnes());

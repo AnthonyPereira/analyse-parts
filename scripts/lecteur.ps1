@@ -1,4 +1,4 @@
-﻿# Lecteur local (ADR 0019, 0023) : lit avec Ollama les rapports pas encore lus et enregistre les
+﻿# Lecteur local (ADR 0019, 0023, 0024) : lit avec Neogen les rapports pas encore lus et enregistre les
 # lectures dans la base LOCALE (docker compose de backend/, port 5433). Ctrl+C pour arrêter : les
 # lectures en attente sont écrites avant la sortie. Ensuite, scripts/publier-lectures.ps1 les copie
 # sur le serveur maison.
@@ -6,11 +6,13 @@
 #   .\scripts\lecteur.ps1            construit l'application si besoin, puis lance le lecteur
 #   .\scripts\lecteur.ps1 -Build     reconstruit l'application avant de lancer
 #
-# Il faut : Ollama lancé (qwen3:14b et snowflake-arctic-embed2) et la base locale lancée, migrée
+# Il faut : Ollama lancé (snowflake-arctic-embed2, pour les embeddings), la clé API Neogen dans
+# $env:NEOGEN_API_KEY (pour la lecture) et la base locale lancée, migrée
 # (le lecteur ne migre pas : lancer une fois l'application en développement après une mise à jour).
 param([switch]$Build)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $env:NEOGEN_API_KEY) { throw 'NEOGEN_API_KEY manquante : la clé API Neogen (Open WebUI, Paramètres → Compte → Clés API)' }
 
 # Base locale de développement (backend/compose.yaml)
 $env:READER_DATABASE_URL = 'jdbc:postgresql://localhost:5433/analyseparts'
