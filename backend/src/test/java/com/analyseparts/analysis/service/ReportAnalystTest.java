@@ -269,8 +269,38 @@ class ReportAnalystTest {
 
         assertThat(analyst.rankByImportance("L'ORÉAL", ReportAnalyst.Topic.RISKS, List.of(a, b))).containsExactly(b, a);
         assertThat(prompts.get(0).getUserMessage().getText())
-                .contains("Point 1 : Change", "Point 2 : Climat", "du plus grave au moins grave");
+                .contains("Point 1 : Change", "Point 2 : Climat", "du plus probable au moins probable");
         assertThat(analyst.rankByImportance("L'ORÉAL", ReportAnalyst.Topic.RISKS, List.of(a, b))).containsExactly(a, b);
+    }
+
+    /** Une réponse illisible est redemandée une fois : la réponse valide du nouvel essai est gardée. */
+    @Test
+    void anUnreadableBatchAnswerIsAskedAgainOnce() {
+        EmbeddingModel embeddings = mock(EmbeddingModel.class);
+        when(embeddings.embed(anyList())).thenReturn(List.of(new float[]{1, 0}, new float[]{0, 1}));
+        when(embeddings.embed(anyString())).thenReturn(new float[]{1, 1});
+        ChatModel chat = mock(ChatModel.class);
+        when(chat.call(any(Prompt.class)))
+                .thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage("{\"points\":[{\"titre\":\"Coupé")))))
+                .thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(TWO_POINTS)))));
+
+        var index = new PassageSearch(embeddings).buildIndex(PASSAGES);
+        var result = new ReportAnalyst(chat, JsonMapper.builder().build(), "test-model", "false")
+                .analyse("L'ORÉAL", LocalDate.of(2025, 12, 31), index);
+
+        assertThat(result.themes().get(0).points())
+                .extracting(p -> p.title()).containsExactly("Numéro un mondial", "Devises");
+    }
+
+    @Test
+    void theRisksQuestionAsksForTheProbabilityAndExcludesProtectionMeasures() {
+        assertThat(ReportAnalyst.Topic.RISKS.question)
+                .contains("Probabilité selon le rapport", "mesure de protection");
+    }
+
+    @Test
+    void risksAreRankedFromMostToLeastProbable() {
+        assertThat(ReportAnalyst.Topic.RISKS.getImportanceRule()).startsWith("du plus probable au moins probable, selon ces critères, dans cet ordre");
     }
 
     /** Vus sur le rapport de L'Oréal : des citations exactes, mais des points inutiles. */

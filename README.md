@@ -330,6 +330,7 @@ Les tests d'intégration démarrent un PostgreSQL jetable avec Testcontainers : 
 | `NEOGEN_URL` | `https://neogen.neosoft.fr/api` | adresse de l'API Neogen |
 | `NEOGEN_API_KEY` | aucun (obligatoire pour lire) | clé API Neogen ; à définir dans l'environnement, jamais dans le dépôt |
 | `ANALYSIS_MODEL` | `standard` | modèle Neogen qui lit les rapports |
+| `ANALYSIS_MAX_TOKENS` | `2500` | longueur maximale d'une réponse ; un modèle qui réfléchit (`standard-high`) en demande bien plus, par exemple `16000` |
 | `EMBEDDING_MODEL` | `snowflake-arctic-embed2` | modèle d'embeddings qui choisit les passages |
 | `ANALYSEPARTS_ANALYSIS_QUERYPREFIX` | `query: ` | texte ajouté devant chaque recherche (vide pour bge-m3) |
 | `ANALYSIS_REVIEW` | `BUSINESS,ADVANTAGES` | thèmes relus par le modèle |

@@ -55,7 +55,7 @@ public class ReportAnalyst {
     enum Topic {
         BUSINESS("Ce que fait la société",
                 "Que fait le groupe et comment gagne-t-il de l'argent ? (métiers, produits, clients, marchés, sources de revenus, poids de chaque activité ou zone). Décris l'activité du groupe tout entier, pas les comptes de la seule société mère.",
-                8, 4,
+                12, 4,
                 List.of("Présentation du groupe, de ses activités, de ses métiers et de ses principaux marchés",
                         "Modèle d'affaires : comment la société crée de la valeur et génère son chiffre d'affaires",
                         "Répartition du chiffre d'affaires par activité ou par division, avec leur poids et leur croissance",
@@ -72,7 +72,7 @@ public class ReportAnalyst {
                         "Le modèle d'affaires et la chaîne de valeur : recherche, production, distribution, clients")),
         ADVANTAGES("Ses avantages face aux concurrents",
                 "Quels avantages concurrentiels la société met-elle en avant ? Préfère les faits vérifiables (parts de marché, position de numéro un, brevets, taille, réseau, coûts) aux simples affirmations.",
-                8, 4,
+                12, 4,
                 List.of("Atouts et avantages concurrentiels du groupe face à ses concurrents",
                         "Position de leader, numéro un mondial, parts de marché et taille face aux concurrents",
                         "Marques reconnues, portefeuille de marques et fidélité des clients",
@@ -80,8 +80,8 @@ public class ReportAnalyst {
                         "Réseau industriel et logistique, coûts de production, économies d'échelle, barrières à l'entrée",
                         "Stratégie du groupe et priorités stratégiques pour les prochaines années")),
         RISKS("Ses principaux risques",
-                "Quels sont les risques pour la société, tels qu'elle les présente elle-même ? Préfère les risques propres à son activité aux risques génériques. Pour chaque risque, explique ce qui pourrait arriver et ce que cela changerait pour la société (ventes, marges, image, dette). Ne cite pas un simple titre de risque : choisis une phrase qui le décrit.",
-                16, 6,
+                "Quels sont les risques pour la société, tels qu'elle les présente elle-même ? Préfère les risques propres à son activité aux risques génériques. Pour chaque risque, explique ce qui pourrait arriver et ce que cela changerait pour la société (ventes, marges, image, dette). Ne cite pas un simple titre de risque : choisis une phrase qui le décrit. Ne donne pas comme risque : une mesure de protection ou de gestion (assurance, programme de conformité, contrôle interne, plan de continuité), une phrase générale sur la gestion des risques, ni un point de l'audit des comptes (point clé de l'audit, provision, test de dépréciation). Termine chaque explication par la phrase « Probabilité selon le rapport : » suivie de ce que dit le rapport (note ou criticité donnée, risque déjà en train de se produire ou déjà subi) ou de « non précisée ».",
+                30, 6,
                 List.of("Description d'un facteur de risque : ce qui peut arriver, son impact possible sur l'activité, les résultats ou la situation financière du Groupe, et les mesures pour le maîtriser",
                         "Risques géopolitiques, économiques et politiques des pays où le groupe est implanté, droits de douane, tensions commerciales",
                         "Risque lié à la concurrence, à l'évolution de la demande et des habitudes des consommateurs",
@@ -154,9 +154,12 @@ public class ReportAnalyst {
                 case ADVANTAGES -> "du plus solide au moins solide : d'abord les avantages durables et prouvés par "
                         + "des faits (position de numéro un, parts de marché, taille, marques, brevets, coûts), "
                         + "puis les simples affirmations et les succès d'une seule année.";
-                case RISKS -> "du plus grave au moins grave pour la société : d'abord ceux qui pourraient le plus "
-                        + "toucher ses ventes, ses marges, sa dette ou son image, en tenant compte de l'importance "
-                        + "que le rapport leur donne, puis les risques plus secondaires.";
+                case RISKS -> "du plus probable au moins probable, selon ces critères, dans cet ordre : 1) la "
+                        + "probabilité ou la criticité que le rapport donne au risque (élevée d'abord) ; 2) un risque "
+                        + "qui se produit déjà ou que la société a déjà subi passe avant un risque seulement possible ; "
+                        + "3) sinon, garde l'ordre dans lequel les points te sont donnés : c'est l'ordre du rapport, "
+                        + "qui présente souvent ses risques du plus important au moins important ; 4) à égalité, le "
+                        + "plus grave pour ses ventes, ses marges, sa dette ou son image d'abord.";
             };
         }
 
@@ -244,14 +247,23 @@ public class ReportAnalyst {
     /** Les thèmes relus ({@link #review}) : pas les risques, où la relecture retirait des risques réels. */
     private final java.util.Set<Topic> reviewed;
 
+    /** Longueur maximale d'une réponse ({@link #MAX_ANSWER_TOKENS} par défaut ; plus pour un modèle qui réfléchit). */
+    private final int maxAnswerTokens;
+
     @org.springframework.beans.factory.annotation.Autowired
     public ReportAnalyst(ChatModel chat, JsonMapper json,
                          @Value("${spring.ai.openai.chat.options.model}") String model,
-                         @Value("${analyse-parts.analysis.review:BUSINESS,ADVANTAGES}") String review) {
+                         @Value("${analyse-parts.analysis.review:BUSINESS,ADVANTAGES}") String review,
+                         @Value("${analyse-parts.analysis.max-answer-tokens:" + MAX_ANSWER_TOKENS + "}") int maxAnswerTokens) {
         this.chat = chat;
         this.json = json;
         this.model = model;
         this.reviewed = parseReviewedTopics(review);
+        this.maxAnswerTokens = maxAnswerTokens;
+    }
+
+    public ReportAnalyst(ChatModel chat, JsonMapper json, String model, String review) {
+        this(chat, json, model, review, MAX_ANSWER_TOKENS);
     }
 
     ReportAnalyst(ChatModel chat, JsonMapper json, String model) {
@@ -290,9 +302,14 @@ public class ReportAnalyst {
                 try {
                     answer = ask(SYSTEM, buildPrompt(company, periodEnd, topic, passages), SCHEMA, Answer.class);
                 } catch (tools.jackson.core.JacksonException e) {
-                    // réponse coupée par la limite de longueur : on perd ce lot, pas toute la lecture
-                    log.warn("Lot de passages ignoré ({}), réponse illisible : {}", topic, e.getOriginalMessage());
-                    continue;
+                    // réponse coupée ou mal formée : un nouvel essai, puis on perd ce lot, pas toute la lecture
+                    log.warn("Lot de passages illisible ({}), nouvel essai : {}", topic, e.getOriginalMessage());
+                    try {
+                        answer = ask(SYSTEM, buildPrompt(company, periodEnd, topic, passages), SCHEMA, Answer.class);
+                    } catch (tools.jackson.core.JacksonException e2) {
+                        log.warn("Lot de passages ignoré ({}), réponse illisible : {}", topic, e2.getOriginalMessage());
+                        continue;
+                    }
                 }
                 List<AnswerPoint> points = answer.points() == null ? List.of() : answer.points();
                 List<AnswerPoint> toRetry = new ArrayList<>();
@@ -624,6 +641,7 @@ public class ReportAnalyst {
             risque de change et le risque de taux, les dégâts du climat sur les sites et les pertes \
             sur les prêts, un défaut de produit et une rupture d'approvisionnement, une division et \
             le groupe tout entier.
+            Pour les risques, un même risque décrit dans plusieurs parties du rapport, ou sous plusieurs             angles, est un doublon : par exemple plusieurs points sur le changement climatique             (réglementation carbone, transition, objectifs climat), deux points sur les cyberattaques,             deux points sur les litiges ou deux points sur les accidents industriels. Garde alors un seul point.
             Donne chaque groupe de doublons : les numéros des points, ta raison en une phrase courte, \
             puis ton verdict (doublon : true seulement s'ils décrivent bien la même chose). S'il n'y a \
             aucun doublon, renvoie une liste vide.""";
@@ -677,9 +695,9 @@ public class ReportAnalyst {
 
     static final String RANKING_SYSTEM = """
             Tu es un analyste financier. On te donne les points retenus sur un thème du rapport annuel \
-            d'une société cotée. Tu les classes par importance pour un investisseur, en t'appuyant \
-            seulement sur ce que disent les points. Tu donnes les numéros de TOUS les points, chacun une \
-            seule fois, du plus important au moins important.""";
+            d'une société cotée. Tu les classes pour un investisseur selon la règle donnée avec les \
+            points, en t'appuyant seulement sur ce qu'ils disent. Tu donnes les numéros de TOUS les \
+            points, chacun une seule fois, dans l'ordre de cette règle.""";
 
     static final Map<String, Object> RANKING_SCHEMA = Map.of(
             "type", "object",
@@ -756,12 +774,14 @@ public class ReportAnalyst {
     /**
      * Longueur maximale d'une réponse, en tokens. Avec un JSON imposé, le modèle peut tourner en
      * boucle (des espaces sans fin) : sans limite, l'appel ne se termine jamais. Une réponse coupée
-     * n'est plus du JSON valide, et le lot est alors ignoré.
+     * n'est plus du JSON valide, et le lot est alors ignoré. Un modèle qui réfléchit avant de répondre
+     * (standard-high, standard-max) compte sa réflexion dans cette limite : il lui en faut bien plus
+     * (analyse-parts.analysis.max-answer-tokens), sinon sa réponse arrive vide.
      */
     static final int MAX_ANSWER_TOKENS = 2500;
 
     private <T> T ask(String system, String userPrompt, Map<String, Object> schema, Class<T> type) {
-        return LocalModel.ask(chat, json, model, MAX_ANSWER_TOKENS, system, userPrompt, schema, type);
+        return LocalModel.ask(chat, json, model, maxAnswerTokens, system, userPrompt, schema, type);
     }
 
     /** Une citation de moins de 8 mots est un titre ou un nom (« Risques en matière d'Environnement »). */
