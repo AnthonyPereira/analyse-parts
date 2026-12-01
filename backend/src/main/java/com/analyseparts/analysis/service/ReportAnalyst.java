@@ -80,7 +80,7 @@ public class ReportAnalyst {
                         "Réseau industriel et logistique, coûts de production, économies d'échelle, barrières à l'entrée",
                         "Stratégie du groupe et priorités stratégiques pour les prochaines années")),
         RISKS("Ses principaux risques",
-                "Quels sont les risques pour la société, tels qu'elle les présente elle-même ? Préfère les risques propres à son activité aux risques génériques. Pour chaque risque, explique ce qui pourrait arriver et ce que cela changerait pour la société (ventes, marges, image, dette). Ne cite pas un simple titre de risque : choisis une phrase qui le décrit. Ne donne pas comme risque : une mesure de protection ou de gestion (assurance, programme de conformité, contrôle interne, plan de continuité), une phrase générale sur la gestion des risques, ni un point de l'audit des comptes (point clé de l'audit, provision, test de dépréciation). Termine chaque explication par la phrase « Probabilité selon le rapport : » suivie de ce que dit le rapport (note ou criticité donnée, risque déjà en train de se produire ou déjà subi) ou de « non précisée ».",
+                "Quels sont les risques pour la société, tels qu'elle les présente elle-même ? Préfère les risques propres à son activité aux risques génériques. Pour chaque risque, explique ce qui pourrait arriver et ce que cela changerait pour la société (ventes, marges, image, dette). Ne cite pas un simple titre de risque : choisis une phrase qui le décrit. Ne donne pas comme risque : une mesure de protection ou de gestion (assurance, programme de conformité, contrôle interne, plan de continuité), une phrase générale sur la gestion des risques, un point de l'audit des comptes (point clé de l'audit, provision, test de dépréciation), ni un chiffre des comptes de l'année (hausse de la dette, baisse d'une marge) : seulement un risque que la société présente elle-même comme un risque. Si le rapport dit quelque chose de l'importance ou de la probabilité du risque (risque marqué d'un astérisque ou d'un pictogramme, noté majeur, élevé ou significatif, classé parmi les principaux, déjà en train de se produire ou déjà subi), termine l'explication par « Importance selon le rapport : » suivi de ce qu'il dit. Sinon, n'ajoute rien.",
                 30, 6,
                 List.of("Description d'un facteur de risque : ce qui peut arriver, son impact possible sur l'activité, les résultats ou la situation financière du Groupe, et les mesures pour le maîtriser",
                         "Risques géopolitiques, économiques et politiques des pays où le groupe est implanté, droits de douane, tensions commerciales",
@@ -154,12 +154,14 @@ public class ReportAnalyst {
                 case ADVANTAGES -> "du plus solide au moins solide : d'abord les avantages durables et prouvés par "
                         + "des faits (position de numéro un, parts de marché, taille, marques, brevets, coûts), "
                         + "puis les simples affirmations et les succès d'une seule année.";
-                case RISKS -> "du plus probable au moins probable, selon ces critères, dans cet ordre : 1) la "
-                        + "probabilité ou la criticité que le rapport donne au risque (élevée d'abord) ; 2) un risque "
-                        + "qui se produit déjà ou que la société a déjà subi passe avant un risque seulement possible ; "
-                        + "3) sinon, garde l'ordre dans lequel les points te sont donnés : c'est l'ordre du rapport, "
-                        + "qui présente souvent ses risques du plus important au moins important ; 4) à égalité, le "
-                        + "plus grave pour ses ventes, ses marges, sa dette ou son image d'abord.";
+                case RISKS -> "du plus probable au moins probable, selon ces critères, dans cet ordre : 1) les "
+                        + "risques que le rapport désigne lui-même comme les plus importants ou les plus probables "
+                        + "(explication qui dit « Importance selon le rapport » : astérisque, majeur, élevé, "
+                        + "significatif, parmi les principaux) ; 2) un risque que le rapport décrit comme déjà en train "
+                        + "de se produire ou déjà subi ; 3) sinon, garde l'ordre dans lequel les points te sont donnés : "
+                        + "c'est l'ordre du rapport, qui présente souvent ses risques du plus important au moins "
+                        + "important ; 4) à égalité, le plus grave pour ses ventes, ses marges, sa dette ou son image "
+                        + "d'abord.";
             };
         }
 
@@ -586,7 +588,9 @@ public class ReportAnalyst {
         }
         List<float[]> titles = index.embed(candidates.stream().map(Point::title).toList());
         List<float[]> texts = index.embed(candidates.stream().map(p -> p.title() + " : " + p.explanation()).toList());
-        return merge(candidates, titles, texts, findDuplicateGroups(topic, candidates), topic.maxPoints);
+        boolean risks = topic == Topic.RISKS;
+        return merge(candidates, titles, texts, findDuplicateGroups(topic, candidates), topic.maxPoints,
+                risks ? RELATED_RISK_TITLES : RELATED_TITLES, risks ? RELATED_RISK_TEXTS : RELATED_TEXTS, topic);
     }
 
     static List<Point> merge(List<Point> candidates, List<float[]> titles, List<float[]> texts, int max) {
@@ -603,16 +607,41 @@ public class ReportAnalyst {
     static final double RELATED_TITLES = 0.75;
     static final double RELATED_TEXTS = 0.80;
 
+    /**
+     * Seuils du garde-fou pour les risques. Ici le verdict du modèle sur les doublons est fiable, et le
+     * même risque décrit dans deux parties du rapport (prix du pétrole et du gaz, cyberattaque, règlement
+     * climatique) a des titres peu proches. Seuils plus bas que {@link #RELATED_TITLES} et
+     * {@link #RELATED_TEXTS}.
+     */
+    static final double RELATED_RISK_TITLES = 0.55;
+    static final double RELATED_RISK_TEXTS = 0.65;
+
     static List<Point> merge(List<Point> candidates, List<float[]> titles, List<float[]> texts,
                              List<List<Integer>> modelGroups, int max) {
+        return merge(candidates, titles, texts, modelGroups, max, RELATED_TITLES, RELATED_TEXTS);
+    }
+
+    static List<Point> merge(List<Point> candidates, List<float[]> titles, List<float[]> texts,
+                             List<List<Integer>> modelGroups, int max, double relatedTitles, double relatedTexts) {
+        return merge(candidates, titles, texts, modelGroups, max, relatedTitles, relatedTexts, null);
+    }
+
+    private static List<Point> merge(List<Point> candidates, List<float[]> titles, List<float[]> texts,
+                                     List<List<Integer>> modelGroups, int max, double relatedTitles,
+                                     double relatedTexts, Topic topic) {
         java.util.Set<Integer> removed = new java.util.HashSet<>();
         for (List<Integer> group : modelGroups) {
             List<Integer> members = group.stream().filter(i -> i >= 0 && i < candidates.size()).distinct().sorted().toList();
             for (int j = 1; j < members.size(); j++) {
                 int first = members.get(0), other = members.get(j);
-                if (PassageSearch.computeDotProduct(titles.get(first), titles.get(other)) >= RELATED_TITLES
-                        || PassageSearch.computeDotProduct(texts.get(first), texts.get(other)) >= RELATED_TEXTS) {
+                double titleSimilarity = PassageSearch.computeDotProduct(titles.get(first), titles.get(other));
+                double textSimilarity = PassageSearch.computeDotProduct(texts.get(first), texts.get(other));
+                if (titleSimilarity >= relatedTitles || textSimilarity >= relatedTexts) {
                     removed.add(other);
+                } else {
+                    log.info("{} : doublon refusé par le garde-fou, {} et {} (titres {}, textes {})", topic,
+                            candidates.get(first).title(), candidates.get(other).title(),
+                            String.format("%.2f", titleSimilarity), String.format("%.2f", textSimilarity));
                 }
             }
         }

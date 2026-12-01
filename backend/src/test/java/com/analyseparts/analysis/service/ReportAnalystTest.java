@@ -189,6 +189,21 @@ class ReportAnalystTest {
         assertThat(kept).containsExactly(ventes, climat); // le modèle se trompe sur « climat » : trop loin, gardé
     }
 
+    /** Pour les risques, le garde-fou est plus bas : titres à 0,60 et textes à 0,70 sont fondus. */
+    @Test
+    void riskDuplicatesDeclaredByTheModelAreMergedWithLowerThresholds() {
+        var a = new com.analyseparts.analysis.model.ReportAnalysis.Point("Prix du pétrole", "", "a", "a");
+        var b = new com.analyseparts.analysis.model.ReportAnalysis.Point("Volatilité des hydrocarbures", "", "b", "b");
+        float[] x = {1, 0};
+        float[] titleSide = {0.6f, 0.8f}; // cosinus 0,60 avec x
+        float[] textSide = {0.7f, (float) Math.sqrt(1 - 0.49)}; // cosinus 0,70 avec x
+        var groups = List.of(List.of(0, 1));
+        assertThat(ReportAnalyst.merge(List.of(a, b), List.of(x, titleSide), List.of(x, textSide), groups, 10,
+                ReportAnalyst.RELATED_RISK_TITLES, ReportAnalyst.RELATED_RISK_TEXTS)).containsExactly(a);
+        assertThat(ReportAnalyst.merge(List.of(a, b), List.of(x, titleSide), List.of(x, textSide), groups, 10))
+                .containsExactly(a, b);
+    }
+
     /** Deux points au titre identique sont un doublon, quelles que soient leurs explications. */
     @Test
     void twoPointsWithTheSameTitleAreMerged() {
@@ -295,7 +310,7 @@ class ReportAnalystTest {
     @Test
     void theRisksQuestionAsksForTheProbabilityAndExcludesProtectionMeasures() {
         assertThat(ReportAnalyst.Topic.RISKS.question)
-                .contains("Probabilité selon le rapport", "mesure de protection");
+                .contains("Importance selon le rapport", "mesure de protection", "chiffre des comptes");
     }
 
     @Test
