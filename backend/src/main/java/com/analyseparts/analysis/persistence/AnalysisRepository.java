@@ -1,12 +1,14 @@
 package com.analyseparts.analysis.persistence;
 
 import com.analyseparts.analysis.model.ReportAnalysis;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Timestamp;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,10 +19,14 @@ public class AnalysisRepository {
 
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
+    /** Lectures faites avant cette date à relire (vide : aucune), pour relire tout après une amélioration. */
+    private final Optional<OffsetDateTime> rereadBefore;
 
-    public AnalysisRepository(JdbcTemplate jdbc, JsonMapper json) {
+    public AnalysisRepository(JdbcTemplate jdbc, JsonMapper json,
+                              @Value("${analyse-parts.reader.reread-before:}") String rereadBefore) {
         this.jdbc = jdbc;
         this.json = json;
+        this.rereadBefore = rereadBefore.isBlank() ? Optional.empty() : Optional.of(OffsetDateTime.parse(rereadBefore));
     }
 
     /** Enregistre une lecture ; relire le même rapport remplace la précédente. */
@@ -62,8 +68,11 @@ public class AnalysisRepository {
                 companyId).stream().findFirst();
     }
 
-    /** Les rapports déjà lus (identifiants chez la source). */
+    /** Les rapports déjà lus (identifiants chez la source), sans ceux lus avant la date de relecture. */
     public Set<String> findAnalysedSourceIds() {
-        return Set.copyOf(jdbc.queryForList("SELECT source_id FROM report_analysis", String.class));
+        return rereadBefore
+                .map(d -> Set.copyOf(jdbc.queryForList(
+                        "SELECT source_id FROM report_analysis WHERE created_at >= ?", String.class, d)))
+                .orElseGet(() -> Set.copyOf(jdbc.queryForList("SELECT source_id FROM report_analysis", String.class)));
     }
 }
