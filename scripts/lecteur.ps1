@@ -7,11 +7,17 @@
 #   .\scripts\lecteur.ps1 -Build     reconstruit l'application avant de lancer
 #
 # Il faut : Ollama lancé (snowflake-arctic-embed2, pour les embeddings), la clé API Neogen dans
-# $env:NEOGEN_API_KEY (pour la lecture) et la base locale lancée, migrée
+# $env:NEOGEN_API_KEY ou dans le .env de la racine (pour la lecture) et la base locale lancée, migrée
 # (le lecteur ne migre pas : lancer une fois l'application en développement après une mise à jour).
 param([switch]$Build)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+# Clé Neogen lue dans le .env de la racine (ignoré par git) si elle n'est pas déjà dans l'environnement
+$dotenv = Join-Path $root '.env'
+if (-not $env:NEOGEN_API_KEY -and (Test-Path $dotenv)) {
+    $line = Get-Content $dotenv | Where-Object { $_ -match '^\s*NEOGEN_API_KEY\s*=' } | Select-Object -First 1
+    if ($line) { $env:NEOGEN_API_KEY = ($line -split '=', 2)[1].Trim().Trim('"', "'") }
+}
 if (-not $env:NEOGEN_API_KEY) { throw 'NEOGEN_API_KEY manquante : la clé API Neogen (Open WebUI, Paramètres → Compte → Clés API)' }
 
 # Base locale de développement (backend/compose.yaml)
