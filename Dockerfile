@@ -3,7 +3,7 @@
 # Construction locale : docker build -t analyse-parts .
 
 # 1. Le site React, compilé en fichiers statiques
-FROM node:24-alpine AS front
+FROM node:26-alpine AS front
 WORKDIR /front
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
