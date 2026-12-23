@@ -29,7 +29,7 @@
 	<properties>
 		<java.version>27</java.version>
 		<spring-modulith.version>2.1.2</spring-modulith.version>
-		<spring-ai.version>2.0.2</spring-ai.version>
+		<spring-ai.version>2.1.1</spring-ai.version>
 	</properties>
 	<dependencies>
 		<dependency>
