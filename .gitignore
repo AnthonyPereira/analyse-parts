@@ -4,6 +4,7 @@
 target/
 node_modules/
 .env
+graphify-out/
 
 # Copie du front compilé (build sans Docker, voir README)
 backend/src/main/resources/static/

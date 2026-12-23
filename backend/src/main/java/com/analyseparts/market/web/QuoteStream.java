@@ -6,10 +6,12 @@ import com.analyseparts.company.persistence.CompanyRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -33,8 +35,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class QuoteStream {
 
     private static final Logger log = LoggerFactory.getLogger(QuoteStream.class);
-    /** Pas de limite de durée : la connexion reste ouverte tant que l'onglet est ouvert. */
-    private static final long NO_TIMEOUT = 0L;
+    /** Durée maximale d'une connexion : 30 minutes, puis l'EventSource du navigateur se reconnecte seul. */
+    private static final long DUREE_CONNEXION_MS = 30L * 60 * 1000;
+    /** Nombre maximal de connexions simultanées au direct. */
+    static final int MAX_CONNECTIONS = 500;
 
     private final CompanyRepository companies;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
@@ -51,8 +55,14 @@ public class QuoteStream {
 
     @GetMapping(path = "/api/quotes/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream() {
-        SseEmitter emitter = new SseEmitter(NO_TIMEOUT);
-        emitters.add(emitter);
+        SseEmitter emitter = new SseEmitter(DUREE_CONNEXION_MS);
+        // Plafond tenu même sous appels concurrents : vérification et ajout dans le même bloc.
+        synchronized (emitters) {
+            if (emitters.size() >= MAX_CONNECTIONS) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Trop de connexions au direct");
+            }
+            emitters.add(emitter);
+        }
         emitter.onCompletion(() -> emitters.remove(emitter));
         emitter.onTimeout(() -> emitters.remove(emitter));
         emitter.onError(_ -> emitters.remove(emitter));

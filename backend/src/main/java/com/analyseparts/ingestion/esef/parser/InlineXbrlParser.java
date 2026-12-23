@@ -41,6 +41,12 @@ public final class InlineXbrlParser {
     private static final String IX = "http://www.xbrl.org/2013/inlineXBRL";
     private static final String XBRLI = "http://www.xbrl.org/2003/instance";
 
+    /** Au plus d'entrées lues dans un paquet. */
+    static final int MAX_ENTRIES = 10_000;
+
+    /** Au plus d'octets décompressés par entrée (XHTML ou zip imbriqué). */
+    static final int MAX_ENTRY_BYTES = 300 * 1024 * 1024;
+
     private InlineXbrlParser() {
     }
 
@@ -89,7 +95,11 @@ public final class InlineXbrlParser {
         byte[] inReports = null;
         byte[] elsewhere = null;
         try (java.util.zip.ZipFile zip = open(zipPath)) {
-            for (ZipEntry entry : java.util.Collections.list(zip.entries())) {
+            java.util.List<? extends ZipEntry> entries = java.util.Collections.list(zip.entries());
+            if (entries.size() > MAX_ENTRIES) {
+                throw new IOException("Paquet ESEF trop volumineux : " + entries.size() + " entrées");
+            }
+            for (ZipEntry entry : entries) {
                 String name = entry.getName().toLowerCase();
                 if (entry.isDirectory() || name.startsWith("__macosx/") || name.contains("/._") || name.startsWith("._")) {
                     continue; // fichiers parasites ajoutés par macOS
@@ -99,7 +109,10 @@ public final class InlineXbrlParser {
                     if (reports ? isBigger(entry, inReports) : isBigger(entry, elsewhere)) {
                         byte[] content;
                         try (InputStream in = zip.getInputStream(entry)) {
-                            content = in.readAllBytes();
+                            content = in.readNBytes(MAX_ENTRY_BYTES + 1); // on compte les octets réellement lus
+                        }
+                        if (content.length > MAX_ENTRY_BYTES) {
+                            throw new IOException("Entrée trop volumineuse : " + entry.getName());
                         }
                         if (reports) inReports = content; else elsewhere = content;
                     }
@@ -107,7 +120,8 @@ public final class InlineXbrlParser {
                     java.nio.file.Path inner = java.nio.file.Files.createTempFile("esef-inner-", ".zip");
                     try {
                         try (InputStream in = zip.getInputStream(entry)) {
-                            java.nio.file.Files.copy(in, inner, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                            java.nio.file.Files.copy(new LimitedInputStream(in, entry.getName()), inner,
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         }
                         byte[] content = findReport(inner, depth + 1);
                         if (content != null && (inReports == null || content.length > inReports.length)) {
@@ -141,6 +155,43 @@ public final class InlineXbrlParser {
         return current == null || entry.getSize() < 0 || entry.getSize() > current.length;
     }
 
+    /** Refuse un flux qui dépasse le plafond d'octets décompressés d'une entrée. */
+    private static final class LimitedInputStream extends java.io.FilterInputStream {
+
+        private final String name;
+        private long read;
+
+        LimitedInputStream(InputStream in, String name) {
+            super(in);
+            this.name = name;
+        }
+
+        private void count(long n) throws IOException {
+            read += n;
+            if (read > MAX_ENTRY_BYTES) {
+                throw new IOException("Entrée trop volumineuse : " + name);
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b >= 0) {
+                count(1);
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, len);
+            if (n > 0) {
+                count(n);
+            }
+            return n;
+        }
+    }
+
     static ParsedReport parse(InputStream xhtml) throws IOException {
         XMLInputFactory factory = XMLInputFactory.newFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
@@ -149,7 +200,7 @@ public final class InlineXbrlParser {
         // Les rapports convertis de PDF dépassent les limites par défaut du JDK (plus de 100 balises
         // imbriquées, plus de 100 000 caractères d'entités). Sans DTD, aucune entité ne peut être
         // déclarée : lever ces limites est sans risque.
-        factory.setProperty("jdk.xml.maxElementDepth", 0);
+        factory.setProperty("jdk.xml.maxElementDepth", 10000);
         factory.setProperty("jdk.xml.maxGeneralEntitySizeLimit", 0);
         factory.setProperty("jdk.xml.totalEntitySizeLimit", 0);
 

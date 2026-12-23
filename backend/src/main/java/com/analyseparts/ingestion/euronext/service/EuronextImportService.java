@@ -75,7 +75,8 @@ public class EuronextImportService {
         try {
             equities = client.fetchEquities(mic);
         } catch (RuntimeException e) {
-            health.markDown(Source.EURONEXT_LIST, "fichier des actions Euronext indisponible ou illisible : " + e.getMessage());
+            log.warn("fichier des actions Euronext indisponible ou illisible : {}", e.getMessage());
+            health.markDown(Source.EURONEXT_LIST, "fichier des actions Euronext indisponible ou illisible");
             throw e;
         }
         if (equities.size() < findMinEquities(mic)) {

@@ -168,7 +168,8 @@ public class HalfYearService {
             errors.remove(id);
         } catch (Exception e) {
             String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            errors.put(id, message);
+            // message public fixe : le détail (adresses, base, API) reste dans les journaux
+            errors.put(id, "Lecture en échec : réessayez plus tard");
             log.warn("Semestriel {} : {}", company.getName(), message);
         } finally {
             pending.remove(id);

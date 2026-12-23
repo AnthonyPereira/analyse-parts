@@ -280,7 +280,7 @@ public class EsefImportService {
             tally.recordSuccess();
         } catch (RestClientException e) {
             log.warn("AMF {} : flux indisponible : {}", company.getName(), e.getMessage());
-            tally.fail("flux de l'AMF indisponible ou illisible : " + e.getMessage());
+            tally.fail("flux de l'AMF indisponible ou illisible");
             return new ImportResult(1, 0, 0, 0, 1);
         }
         for (AmfFilingsClient.AmfFiling report : reports) {
@@ -322,7 +322,7 @@ public class EsefImportService {
                 log.info("AMF {} {} : {} faits ({})", company.getName(), periodEnd, parsed.facts().size(), report.title());
             } catch (IOException | RestClientException | DataAccessException e) {
                 log.warn("AMF {} : échec pour {} : {}", company.getName(), report.url(), e.getMessage());
-                tally.fail("téléchargement ou lecture d'un rapport AMF en échec : " + e.getMessage());
+                tally.fail("téléchargement ou lecture d'un rapport AMF en échec");
                 errors++;
             }
         }
@@ -400,13 +400,13 @@ public class EsefImportService {
                 } catch (RestClientException | DataAccessException e) {
                     // Un rapport en échec (téléchargement ou enregistrement) n'arrête pas les autres
                     log.warn("ESEF {} : échec pour {} : {}", company.getName(), filing.jsonUrl(), e.getMessage());
-                    tally.fail("téléchargement d'un rapport en échec : " + e.getMessage());
+                    tally.fail("téléchargement d'un rapport en échec");
                     errors++;
                 }
             }
         } catch (RestClientException e) {
             log.warn("ESEF {} : index indisponible : {}", company.getName(), e.getMessage());
-            tally.fail("index de filings.xbrl.org indisponible ou illisible : " + e.getMessage());
+            tally.fail("index de filings.xbrl.org indisponible ou illisible");
             errors++;
         }
         return new ImportResult(1, imported, skipped, factCount, errors);

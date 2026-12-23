@@ -187,7 +187,8 @@ public class AnalysisService {
             errors.remove(id);
         } catch (Exception e) {
             String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            errors.put(id, message);
+            // message public fixe : le détail (adresses, base, API) reste dans les journaux
+            errors.put(id, "Lecture en échec : réessayez plus tard");
             // pile complète : une erreur sans message (ArrayIndexOutOfBoundsException) ne dit pas où chercher
             log.warn("Lecture du rapport de {} en échec : {}", company.getName(), message, e);
         } finally {

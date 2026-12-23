@@ -8,6 +8,7 @@ import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
 import java.util.List;
@@ -81,6 +82,21 @@ class FilingsXbrlClientTest {
         server.expect(ExpectedCount.times(3), requestTo(INDEX_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
         assertThatThrownBy(() -> client.listFilings("LEI1")).isInstanceOf(HttpClientErrorException.TooManyRequests.class);
+        server.verify();
+    }
+
+    @Test
+    void refusesADownloadOutsideTheAllowedHosts() {
+        // pas en https, ni hôte hors liste blanche : aucune requête émise
+        assertThatThrownBy(() -> client.download("http://xbrl.test/LEI1/x.json"))
+                .isInstanceOf(RestClientException.class)
+                .hasMessageContaining("Adresse de téléchargement refusée : xbrl.test");
+        assertThatThrownBy(() -> client.download("https://ailleurs.example/LEI1/x.json"))
+                .isInstanceOf(RestClientException.class)
+                .hasMessageContaining("Adresse de téléchargement refusée : ailleurs.example");
+        assertThatThrownBy(() -> client.downloadReport("https://ailleurs.example/LEI1/x.json"))
+                .isInstanceOf(RestClientException.class)
+                .hasMessageContaining("Adresse de téléchargement refusée : ailleurs.example");
         server.verify();
     }
 }

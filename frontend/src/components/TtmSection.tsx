@@ -1,3 +1,4 @@
+import { isSafeUrl } from '../format'
 import { useHalfYear } from '../api/queries'
 import type { HalfYearItem, Ttm } from '../api/types'
 import { formatAmount, formatDate } from '../format'
@@ -32,7 +33,11 @@ export function TtmSection({ isin }: { isin: string }) {
       <p className="muted small">
         Du {formatDate(start(first.periodEnd))} au {formatDate(first.periodEnd)} : l'exercice clos le{' '}
         {formatDate(first.fiscalYearEnd)}, plus le semestre publié depuis dans le{' '}
-        <a href={report.sourceUrl} target="_blank" rel="noreferrer"><Term id="HALF_YEAR_REPORT">rapport semestriel</Term></a>,
+        {isSafeUrl(report.sourceUrl) ? (
+          <a href={report.sourceUrl} target="_blank" rel="noreferrer"><Term id="HALF_YEAR_REPORT">rapport semestriel</Term></a>
+        ) : (
+          <Term id="HALF_YEAR_REPORT">rapport semestriel</Term>
+        )},
         moins le même semestre de l'année précédente. Chiffres recopiés par une IA locale puis vérifiés ;
         ils n'entrent pas dans le score.
       </p>

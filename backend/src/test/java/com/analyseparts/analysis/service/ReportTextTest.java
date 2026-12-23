@@ -81,4 +81,25 @@ class ReportTextTest {
         var result = passages("<p>" + "12 345 678 910 1112 1314 ".repeat(10) + "</p>");
         assertThat(result).isEmpty();
     }
+
+    /** Un élément en display:none et ses descendants sont ignorés, quelles que soient la casse et les espaces. */
+    @Test
+    void elementsHiddenWithDisplayNoneAndTheirDescendantsAreSkipped() throws Exception {
+        String body = "<p>" + sentence(1) + "</p>"
+                + "<div STYLE=\"font-weight: bold; DISPLAY : NONE\">DONNEE CACHEE<span> et sa suite cachee</span>"
+                + "<p>Encore cache</p></div>"
+                + "<p style=\"display:none\">Invisible</p>"
+                + "<p>" + sentence(2) + "</p>";
+        var result = passages(body);
+        assertThat(String.join(" ", result)).contains("phrase numéro 1", "phrase numéro 2")
+                .doesNotContain("DONNEE CACHEE", "suite cachee", "Encore cache", "Invisible");
+    }
+
+    /** Les autres réglages de style ne cachent rien : les PDF convertis s'en servent pour leur texte normal. */
+    @Test
+    void otherStyleRulesDoNotHideText() throws Exception {
+        String body = "<p style=\"visibility:hidden;font-size:1pt;color:white\">"
+                + sentence(1) + "</p><p>" + sentence(2) + "</p>";
+        assertThat(String.join(" ", passages(body))).contains("phrase numéro 1", "phrase numéro 2");
+    }
 }

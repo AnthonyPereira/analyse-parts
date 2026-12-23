@@ -15,6 +15,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InlineXbrlParserTest {
 
@@ -150,6 +151,20 @@ class InlineXbrlParserTest {
         assertThat(InlineXbrlParser.parseNumber("1.234,5", "ixt:numdotcomma")).isEqualByComparingTo("1234.5");
         assertThat(InlineXbrlParser.parseNumber("-", "ixt:zerodash")).isEqualByComparingTo("0");
         assertThat(InlineXbrlParser.parseNumber("douze", "ixt-sec:numwordsen")).isNull();
+    }
+
+    @Test
+    void refusesAPackageWithTooManyEntries() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
+            for (int i = 0; i <= InlineXbrlParser.MAX_ENTRIES; i++) {
+                out.putNextEntry(new ZipEntry("fichier-" + i + ".txt"));
+                out.write(1);
+            }
+        }
+        assertThatThrownBy(() -> InlineXbrlParser.parsePackage(new ByteArrayInputStream(bytes.toByteArray())))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("entrées");
     }
 
     /** Vérification sur un vrai rapport : ESEF_PACKAGE=chemin/vers/rapport.xbri */

@@ -17,6 +17,8 @@ import java.util.Set;
  * Ce qui est écarté :
  * <ul>
  *   <li>{@code <head>}, {@code <style>}, {@code <script>} et l'en-tête caché {@code ix:header} ;</li>
+ *   <li>les éléments dont l'attribut {@code style} demande {@code display:none}, et leurs
+ *       descendants (certains convertisseurs y cachent des données XBRL) ;</li>
  *   <li>les cellules de tableau courtes ou chiffrées (états financiers, sommaires). Les paragraphes
  *       rédigés dans un tableau sont gardés, avec leur intitulé ; et tout le tableau l'est si le
  *       rapport met presque tout son texte dans des tableaux, ce que font certains convertisseurs
@@ -99,7 +101,10 @@ public final class ReportText {
         List<Block> blocks = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         int skipped = 0;
+        int hidden = 0;
         int tables = 0;
+        // un élément par niveau : sait si chacun cache ses descendants (style display:none)
+        java.util.Deque<Boolean> hiding = new java.util.ArrayDeque<>();
         try {
             XMLStreamReader r = factory.createXMLStreamReader(xhtml);
             while (r.hasNext()) {
@@ -107,6 +112,14 @@ public final class ReportText {
                 if (event == XMLStreamConstants.START_ELEMENT || event == XMLStreamConstants.END_ELEMENT) {
                     String name = r.getLocalName().toLowerCase();
                     boolean start = event == XMLStreamConstants.START_ELEMENT;
+                    if (start) {
+                        hiding.push(isHidden(r));
+                        if (hiding.peek()) {
+                            hidden++;
+                        }
+                    } else if (!hiding.isEmpty() && Boolean.TRUE.equals(hiding.pop())) {
+                        hidden--;
+                    }
                     if (SKIPPED.contains(name)) {
                         skipped += start ? 1 : -1;
                     } else if (BLOCKS.contains(name)) {
@@ -115,7 +128,8 @@ public final class ReportText {
                             tables += start ? 1 : -1;
                         }
                     }
-                } else if (skipped == 0 && (event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.CDATA)) {
+                } else if (skipped == 0 && hidden == 0
+                        && (event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.CDATA)) {
                     current.append(r.getText());
                 }
             }
@@ -124,6 +138,22 @@ public final class ReportText {
             throw new IOException("Rapport XHTML illisible : " + e.getMessage(), e);
         }
         return blocks;
+    }
+
+    /**
+     * L'attribut {@code style} demande-t-il {@code display:none} (espaces tolérés, casse ignorée) ?
+     * Seul ce réglage cache du texte : les rapports convertis de PDF se servent de
+     * {@code visibility}, {@code font-size} ou {@code color} pour leur texte normal.
+     */
+    private static boolean isHidden(XMLStreamReader r) {
+        for (int i = 0; i < r.getAttributeCount(); i++) {
+            String value = r.getAttributeValue(i);
+            if (value != null && "style".equalsIgnoreCase(r.getAttributeLocalName(i))
+                    && value.matches("(?i).*display\\s*:\\s*none.*")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void flush(StringBuilder current, List<Block> blocks, boolean inTable) {

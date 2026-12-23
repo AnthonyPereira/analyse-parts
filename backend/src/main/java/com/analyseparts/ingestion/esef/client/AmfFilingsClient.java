@@ -2,9 +2,11 @@ package com.analyseparts.ingestion.esef.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.net.URI;
 import java.time.LocalDate;
@@ -29,11 +31,28 @@ public class AmfFilingsClient {
     private static final String ESEF_FILES = "(fichierdecontenu_inf_fic_nom like \"*.zip\""
             + " or fichierdecontenu_inf_fic_nom like \"*.xbri\")";
 
-    private final RestClient http;
+    private static final String DEFAULT_ALLOWED_HOSTS =
+            "www.info-financiere.gouv.fr,fr.ftp.opendatasoft.com,filings.xbrl.org,www.aperam.com";
 
+    private final RestClient http;
+    private final DownloadGuard guard;
+
+    @Autowired
     public AmfFilingsClient(RestClient.Builder builder,
-                            @Value("${analyse-parts.amf.base-url:https://www.info-financiere.gouv.fr}") String baseUrl) {
+                            @Value("${analyse-parts.amf.base-url:https://www.info-financiere.gouv.fr}") String baseUrl,
+                            @Value("${analyse-parts.download.allowed-hosts:" + DEFAULT_ALLOWED_HOSTS + "}")
+                            String allowedHosts) {
+        this(allowedHosts, builder.requestFactory(DownloadGuard.noRedirects()), baseUrl);
+    }
+
+    private AmfFilingsClient(String allowedHosts, RestClient.Builder builder, String baseUrl) {
         this.http = builder.baseUrl(baseUrl).build();
+        this.guard = new DownloadGuard(allowedHosts, baseUrl);
+    }
+
+    /** Pour les tests, sans liste blanche configurée : l'hôte de l'URL de base suffit. */
+    public AmfFilingsClient(RestClient.Builder builder, String baseUrl) {
+        this(DEFAULT_ALLOWED_HOSTS, builder, baseUrl);
     }
 
     /**
@@ -62,6 +81,12 @@ public class AmfFilingsClient {
     }
 
     private List<AmfFiling> findFilings(String isin, String lei, String what, LocalDate since) {
+        if (isin == null || !isin.matches("[A-Z]{2}[A-Z0-9]{9}[0-9]")) {
+            return List.of(); // un ISIN mal formé ne peut correspondre à aucun dépôt
+        }
+        if (lei != null && !lei.matches("[A-Z0-9]{20}")) {
+            lei = null; // un LEI mal formé ferait échouer la requête : on ne garde que l'ISIN
+        }
         String who = lei == null ? "identificationsociete_iso_cd_isi=\"" + isin + "\""
                 : "(identificationsociete_iso_cd_isi=\"" + isin + "\" or identificationsociete_iso_cd_lei=\"" + lei + "\")";
         String where = who + " and " + what + " and informationdeposee_inf_dat_emt>=\"" + since + "\"";
@@ -83,9 +108,23 @@ public class AmfFilingsClient {
                 .toList();
     }
 
+    /** Plafond d'un téléchargement binaire : 200 Mo. */
+    static final int MAX_BYTES = 200 * 1024 * 1024;
+
     /** Télécharge un paquet ESEF (quelques Mo à quelques dizaines de Mo). */
     public byte[] download(String url) {
-        return http.get().uri(URI.create(url)).retrieve().body(byte[].class);
+        guard.check(url);
+        return http.get().uri(URI.create(url)).exchange((request, response) -> {
+            if (response.getStatusCode().isError()) {
+                throw response.createException(); // mêmes exceptions que retrieve() sur 4xx/5xx
+            }
+            DownloadGuard.refuseRedirect(response.getStatusCode());
+            byte[] body = response.getBody().readNBytes(MAX_BYTES + 1);
+            if (body.length > MAX_BYTES) {
+                throw new RestClientException("Téléchargement trop volumineux : " + url);
+            }
+            return body;
+        });
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

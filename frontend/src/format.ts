@@ -111,3 +111,8 @@ export function formatCountry(code: string): string {
     return code // code inconnu
   }
 }
+
+/** Seule une adresse https est ouverte dans un nouvel onglet : les autres ne deviennent pas un lien. */
+export function isSafeUrl(url: string): boolean {
+  return url.startsWith('https://')
+}

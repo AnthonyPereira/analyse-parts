@@ -113,7 +113,7 @@ public class QuoteRefreshService {
                 log.warn("Yahoo : échec pour {} : {}", batch, e.getMessage());
                 errors++;
                 if (problem == null) {
-                    problem = "Yahoo injoignable ou réponse illisible : " + e.getMessage();
+                    problem = "Yahoo injoignable ou réponse illisible";
                 }
             }
         }
@@ -163,7 +163,7 @@ public class QuoteRefreshService {
                 // RestClientException (réseau, JSON illisible) ou réponse inattendue : on passe à la suivante
                 log.warn("Yahoo : historique indisponible pour {} : {}", e.getKey(), ex.getMessage());
                 errors++;
-                tally.fail("Yahoo, historique de " + e.getKey() + " : " + ex.getMessage());
+                tally.fail("Yahoo, historique de " + e.getKey() + " indisponible");
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 break;
@@ -193,7 +193,8 @@ public class QuoteRefreshService {
         try {
             rates = ecb.fetchDailyRates();
         } catch (RuntimeException e) {
-            health.markDown(Source.ECB_FX, "fichier de la BCE indisponible ou illisible : " + e.getMessage());
+            log.warn("fichier de la BCE indisponible ou illisible : {}", e.getMessage());
+            health.markDown(Source.ECB_FX, "fichier de la BCE indisponible ou illisible");
             throw e;
         }
         if (rates.ratePerEur().size() < MIN_FX_RATES || !rates.ratePerEur().containsKey("USD")) {

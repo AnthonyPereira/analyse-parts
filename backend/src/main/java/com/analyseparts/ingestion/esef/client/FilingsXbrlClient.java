@@ -4,10 +4,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -31,20 +33,41 @@ public class FilingsXbrlClient {
 
     private static final Logger log = LoggerFactory.getLogger(FilingsXbrlClient.class);
 
+    static final String DEFAULT_ALLOWED_HOSTS =
+            "www.info-financiere.gouv.fr,fr.ftp.opendatasoft.com,filings.xbrl.org,www.aperam.com";
+
+    /** Plafond d'un téléchargement binaire : 200 Mo. */
+    static final int MAX_BYTES = 200 * 1024 * 1024;
+
     private final RestClient restClient;
     private final Duration minInterval;
     private final List<Duration> backoff;
+    private final DownloadGuard guard;
     private long lastRequestAt;
 
+    @Autowired
     public FilingsXbrlClient(RestClient.Builder builder,
                              @Value("${analyse-parts.esef.base-url:https://filings.xbrl.org}") String baseUrl,
                              @Value("${analyse-parts.esef.min-interval:2s}") Duration minInterval,
-                             @Value("${analyse-parts.esef.backoff:30s,60s,120s}") List<Duration> backoff) {
+                             @Value("${analyse-parts.esef.backoff:30s,60s,120s}") List<Duration> backoff,
+                             @Value("${analyse-parts.download.allowed-hosts:" + DEFAULT_ALLOWED_HOSTS + "}")
+                             String allowedHosts) {
+        this(allowedHosts, builder.requestFactory(DownloadGuard.noRedirects()), baseUrl, minInterval, backoff);
+    }
+
+    private FilingsXbrlClient(String allowedHosts, RestClient.Builder builder, String baseUrl,
+                              Duration minInterval, List<Duration> backoff) {
         this.restClient = builder.baseUrl(baseUrl)
                 .defaultHeader("User-Agent", "analyse-parts/0.1")
                 .build();
         this.minInterval = minInterval;
         this.backoff = backoff;
+        this.guard = new DownloadGuard(allowedHosts, baseUrl);
+    }
+
+    /** Pour les tests, sans liste blanche configurée : l'hôte de l'URL de base suffit. */
+    public FilingsXbrlClient(RestClient.Builder builder, String baseUrl, Duration minInterval, List<Duration> backoff) {
+        this(DEFAULT_ALLOWED_HOSTS, builder, baseUrl, minInterval, backoff);
     }
 
     /** Une entrée de l'index. */
@@ -168,7 +191,11 @@ public class FilingsXbrlClient {
 
     /** Télécharge un rapport au format xBRL-JSON (souvent 5 à 25 Mo, à cause des annexes en texte). */
     public XbrlJson download(String jsonUrl) {
-        return call(() -> restClient.get().uri(jsonUrl).retrieve().body(XbrlJson.class));
+        guard.check(jsonUrl);
+        return call(() -> restClient.get().uri(jsonUrl).retrieve()
+                .onStatus(status -> status.is3xxRedirection(),
+                        (request, response) -> DownloadGuard.refuseRedirect(response.getStatusCode()))
+                .body(XbrlJson.class));
     }
 
     /**
@@ -180,8 +207,20 @@ public class FilingsXbrlClient {
      * L'ancienne devinette ({@code …/nom/reports/nom.xhtml}) ne sert que si l'index ne connaît pas le dépôt.
      */
     public byte[] downloadReport(String jsonUrl) {
+        guard.check(jsonUrl);
         String reportUrl = resolveReportUrl(jsonUrl);
-        return call(() -> restClient.get().uri(reportUrl).retrieve().body(byte[].class));
+        guard.check(reportUrl);
+        return call(() -> restClient.get().uri(reportUrl).exchange((request, response) -> {
+            if (response.getStatusCode().isError()) {
+                throw response.createException(); // mêmes exceptions que retrieve() sur 4xx/5xx
+            }
+            DownloadGuard.refuseRedirect(response.getStatusCode());
+            byte[] body = response.getBody().readNBytes(MAX_BYTES + 1);
+            if (body.length > MAX_BYTES) {
+                throw new RestClientException("Téléchargement trop volumineux : " + reportUrl);
+            }
+            return body;
+        }));
     }
 
     String resolveReportUrl(String jsonUrl) {

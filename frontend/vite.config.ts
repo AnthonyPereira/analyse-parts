@@ -8,14 +8,14 @@ export default defineConfig({
     // En développement, les appels /api/... sont relayés vers Spring Boot :
     // le navigateur ne voit qu'une seule origine (localhost:5173), donc pas de CORS.
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': 'http://127.0.0.1:8080',
     },
   },
   // « npm run preview » sert la version compilée (dist/), bien plus rapide à charger que le
   // mode développement : même relais vers l'API.
   preview: {
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': 'http://127.0.0.1:8080',
     },
   },
 })

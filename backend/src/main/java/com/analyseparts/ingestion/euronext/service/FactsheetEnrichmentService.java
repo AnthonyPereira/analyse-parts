@@ -80,7 +80,7 @@ public class FactsheetEnrichmentService {
                 }
             } catch (RestClientException e) {
                 log.warn("Fiche Euronext {} : {}", listed.getName(), e.getMessage());
-                tally.fail("fiche Euronext indisponible : " + e.getMessage());
+                tally.fail("fiche Euronext indisponible");
                 errors++;
             }
             pause();

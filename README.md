@@ -68,13 +68,15 @@ docker build -t analyse-parts .
 docker run --rm -p 8080:8080 \
   -e DATABASE_URL=jdbc:postgresql://host.docker.internal:5433/analyseparts \
   -e DATABASE_USER=analyseparts -e DATABASE_PASSWORD=analyseparts \
-  -e ADMIN_TOKEN=un-secret \
+  -e ADMIN_TOKEN="$(openssl rand -hex 32)" \
   analyse-parts
 # site et API sur http://localhost:8080
 ```
 
 L'image démarre avec le profil `prod` (`application-prod.properties`) : pas de Docker Compose, pas
-de LLM, et chaque route `/api/admin/**` demande l'en-tête `X-Admin-Token: un-secret`.
+de LLM, et chaque route `/api/admin/**` demande l'en-tête `X-Admin-Token` avec la valeur de
+`ADMIN_TOKEN`. En production, ce jeton doit faire au moins 32 caractères, sinon l'application
+refuse de démarrer.
 
 ### Sans Docker
 
@@ -118,16 +120,18 @@ d'administration. Dans l'ordre, pour une base vide :
 
 ```bash
 API=http://localhost:8080/api/admin
-curl -X POST "$API/ingestion/euronext"                  # ~1 000 sociétés des 7 places Euronext (?mic=XPAR : Paris seule) ; les LEI (GLEIF) suivent seuls
-curl -X POST "$API/ingestion/factsheets"                # secteur ICB et nombre d'actions (fiches Euronext)
-curl -X POST "$API/ingestion/esef-issuers?limit=5000"   # sociétés des autres places, par leurs rapports ESEF : ~1 h 30
-curl -X POST "$API/ingestion/esef?limit=5000"          # rapports annuels ESEF (AMF, puis filings.xbrl.org) : une journée
-curl -X POST "$API/ingestion/prices"                    # derniers cours (Yahoo)
-curl -X POST "$API/ingestion/price-history?full=true"   # 5 ans de cours
-curl -X POST "$API/scoring/calibrate"                   # barèmes par secteur, à partir des sociétés notées
+# En local, l'en-tête X-Admin-Token est obligatoire (n'importe quelle valeur convient, ex. « local »)
+# et l'application n'écoute que sur la machine elle-même (127.0.0.1).
+curl -X POST -H "X-Admin-Token: local" "$API/ingestion/euronext"      # ~1 000 sociétés des 7 places Euronext (?mic=XPAR : Paris seule) ; les LEI (GLEIF) suivent seuls
+curl -X POST -H "X-Admin-Token: local" "$API/ingestion/factsheets"    # secteur ICB et nombre d'actions (fiches Euronext)
+curl -X POST -H "X-Admin-Token: local" "$API/ingestion/esef-issuers?limit=5000"  # sociétés des autres places, par leurs rapports ESEF : ~1 h 30
+curl -X POST -H "X-Admin-Token: local" "$API/ingestion/esef?limit=5000"          # rapports annuels ESEF (AMF, puis filings.xbrl.org) : une journée
+curl -X POST -H "X-Admin-Token: local" "$API/ingestion/prices"        # derniers cours (Yahoo)
+curl -X POST -H "X-Admin-Token: local" "$API/ingestion/price-history?full=true"  # 5 ans de cours
+curl -X POST -H "X-Admin-Token: local" "$API/scoring/calibrate"       # barèmes par secteur, à partir des sociétés notées
 ```
 
-Ajoutez `-H "X-Admin-Token: …"` quand `ADMIN_TOKEN` est défini (profil `prod`). Ensuite, des tâches
+En production, mettez `-H "X-Admin-Token: …"` avec la valeur de `ADMIN_TOKEN` (profil `prod`). Ensuite, des tâches
 planifiées tiennent tout à jour : cours chaque minute en séance, historique et change le soir,
 fiches Euronext la nuit, nouveaux rapports AMF chaque matin.
 
@@ -155,9 +159,9 @@ $env:NEOGEN_API_KEY = 'votre-clé'     # ne la mettez jamais dans le dépôt ni 
 
 ```bash
 ollama pull snowflake-arctic-embed2   # le modèle d'embeddings qui choisit les passages à lire (ADR 0017)
-curl -X POST http://localhost:8080/api/admin/analysis/FR0000120321   # lire un rapport (ici L'Oréal)
-curl -X POST http://localhost:8080/api/admin/analysis/missing        # lire tous ceux qui manquent
-curl -X POST http://localhost:8080/api/admin/analysis/rank           # classer par importance les lectures anciennes
+curl -X POST -H "X-Admin-Token: local" http://localhost:8080/api/admin/analysis/FR0000120321   # lire un rapport (ici L'Oréal)
+curl -X POST -H "X-Admin-Token: local" http://localhost:8080/api/admin/analysis/missing        # lire tous ceux qui manquent
+curl -X POST -H "X-Admin-Token: local" http://localhost:8080/api/admin/analysis/rank           # classer par importance les lectures anciennes
 ```
 
 Pour qu'un nouveau rapport ne déclenche pas de lecture automatique, mettez
@@ -324,7 +328,7 @@ Les tests d'intégration démarrent un PostgreSQL jetable avec Testcontainers : 
 | `SPRING_DOCKER_COMPOSE_ENABLED` | `true` | `false` pour utiliser une base installée à la main |
 | `SPRING_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD` | via Docker Compose | adresse de la base en développement |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | aucun | adresse de la base avec le profil `prod` |
-| `ADMIN_TOKEN` | vide (routes admin ouvertes) | jeton demandé par `/api/admin/**` |
+| `ADMIN_TOKEN` | vide (routes admin locales avec l'en-tête) | jeton demandé par `/api/admin/**` ; au moins 32 caractères avec le profil `prod` |
 | `SPRING_PROFILES_ACTIVE` | aucun (`prod` dans l'image Docker) | profil de configuration |
 | `OLLAMA_URL` | `http://localhost:11434` | adresse d'Ollama, pour les embeddings |
 | `NEOGEN_URL` | `https://neogen.neosoft.fr/api` | adresse de l'API Neogen |

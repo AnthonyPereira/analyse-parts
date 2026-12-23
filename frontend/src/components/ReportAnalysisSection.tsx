@@ -15,6 +15,7 @@ export function ReportAnalysisSection({ isin }: { isin: string }) {
   return (
     <section className="card report-analysis">
       <h2>Ce que dit le rapport annuel <span className="muted small">(<Term id="REPORT_ANALYSIS">lu par une IA locale</Term>)</span></h2>
+      <p className="muted small">Résumé généré par <Term id="REPORT_ANALYSIS">IA</Term> : il peut contenir des erreurs, vérifiez la citation.</p>
       {error && <p className="muted">Lecture indisponible.</p>}
       {data?.state === 'NONE' && <p className="muted">Le dernier rapport annuel de cette société n'a pas encore été lu.</p>}
       {busy && (
